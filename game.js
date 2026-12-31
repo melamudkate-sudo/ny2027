@@ -4,6 +4,9 @@ const sets=R.map(r=>(r.questions||[].concat(...r.categories.map(c=>c.questions))
 [...bank.bonus.riddleReserves,R[6].tiebreak].forEach(q=>Q[q.id]=q);
 const key='ny2027-v3',read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){}},write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){notice('Сохранение недоступно. Не закрывайте игру.')}};
 let cfg=read(key+'p')||{players:names.slice(0,6),short:false,music:3,voice:9,fx:6,muted:false,win:false},saved=read(key),s=null,menu='',files={},running=false,unlocked=false;
+// The bundled excerpts have opaque IDs. A local override is kept in memory only.
+sets[2].forEach(id=>{files[id]={url:'audio/'+id+'.mp3',start:0,bundled:true}});
+if(saved&&saved.r<=2&&saved.ids[2].length===0)saved.ids[2]=plan(saved.ids[0].length===5)[2];
 const bg=new Audio('bg.mp3'),speech=new Audio(),fx=new Audio();bg.loop=true;
 function play(a,fail){try{let p=a.play();if(p)p.catch(()=>{if(fail)fail()})}catch(e){if(fail)fail()}}
 function music(){bg.volume=cfg.music*.037*(speech.paused?1:.2);if(!unlocked||cfg.muted||!cfg.music||menu==='pause'||s&&s.page==='q'&&(s.r===2||s.r===4&&$('clip')))bg.pause();else if(bg.paused)play(bg)}
@@ -210,7 +213,7 @@ setInterval(()=>{
  if(running&&Date.now()-tickAt>=1000){let d=Math.floor((Date.now()-tickAt)/1000);tickAt+=1000*d;s.left=Math.max(0,s.left-d);write(key,s);
  if(!s.left){running=false;draw();sound(3);speak('time')}else if($('time')){$('time').textContent=s.left;$('bar').style.width=100*s.left/s.total+'%';$('bar').className=s.left<=5?'urgent':''}}
 },50)
-function stopClip(){clearInterval(clipTimer);if($('count')&&$('count').className==='counter'){$('count').className='';$('count').textContent=''}let c=$('clip');if(c){c.onloadedmetadata=null;c.onerror=null;c.onended=null;c.pause()}}
+function stopClip(){clearInterval(clipTimer);if($('count')&&$('count').className==='counter'){$('count').className='';$('count').textContent=''}let c=$('clip');if(c){c.onloadedmetadata=null;c.onerror=null;c.onended=null;c.onplaying=null;c.ontimeupdate=null;c.pause();if($('record'))$('record').classList.remove('spinning')}}
 function mediaMenu(){
  let h=row(...[2,3,4].map(r=>b(['Песни','Кадры','Видео'][r-2],()=>{mediaTab=r;selected='';draw()},mediaTab===r?'on':'')));
  h+='<p>Файлы остаются на устройстве до перезагрузки страницы.</p>'+b('Выбрать файлы по коду',()=>importFile(''))+'<span class="hint">Например, m1-1.mp3 или c1.mp4. Можно назначить файл вручную.</span>';
@@ -226,7 +229,10 @@ function importFile(id){
  if(files[key])URL.revokeObjectURL(files[key].url);
  files[key]={url:URL.createObjectURL(f),start:0,pause:5,end:12};count++}draw();notice('Подключено файлов · '+count)};input.click()
 }
-function mediaFail(){if(s&&s.page==='q'&&!s.failed){stopClip();s.failed=true;draw();notice('Не удалось воспроизвести файл')}}
+function mediaFail(){if(s&&s.page==='q'&&!s.failed){stopClip();
+ let f=files[s.id];
+ if(f&&f.path){URL.revokeObjectURL(f.url);f.url=f.path;delete f.path;draw();countdown();return}
+ s.failed=true;draw();notice('Не удалось воспроизвести файл')}}
 function runClip(tail=false){
  let id=s.id,f=files[id],c=$('clip');if(!c||!f)return;
  let start=tail?f.pause:f.start,end=s.r===2?start+15:tail?f.end:f.pause;
@@ -237,13 +243,19 @@ function runClip(tail=false){
  if(start>0&&!f.url.startsWith('blob:')&&window.fetch){
  let src=f.url;fetch(src).then(r=>r.blob()).then(blob=>{if(c!==$('clip'))return;f.url=URL.createObjectURL(blob);c.src=f.url;runClip(tail)}).catch(mediaFail);return
  }
- stopClip();speech.pause();bg.pause();try{c.currentTime=start}catch(e){return mediaFail()}
+ stopClip();speech.pause();bg.pause();
+ if(s.r===2){
+  if(running){running=false;let clock=document.querySelector('.startClock');if(clock){clock.textContent='▶';clock.setAttribute('aria-label','Запустить таймер')}}
+  c.onplaying=()=>{if($('record'))$('record').classList.add('spinning')};
+  c.ontimeupdate=()=>{if($('seconds'))$('seconds').textContent=Math.max(0,Math.ceil(15-c.currentTime+start))+' с'};
+ }
+ try{c.currentTime=start}catch(e){return mediaFail()}
  const halt=()=>{if(c!==$('clip'))return;stopClip();if(s.r===4&&!tail){s.clipPart=1;draw()}};
  c.onended=halt;c.onerror=mediaFail;
- clipTimer=setInterval(()=>{if(c.currentTime>=end-.025)halt()},25);play(c,()=>{stopClip();notice('Нажмите ещё раз или выберите текстовый вариант')})
+ clipTimer=setInterval(()=>{if(!f.bundled&&c.currentTime>=end-.025)halt()},25);play(c,()=>{if(c!==$('clip'))return;stopClip();notice(s.r===2?'Нажмите «Слушать» для запуска':'Нажмите ещё раз или выберите текстовый вариант')})
 }
 function mediaView(q,has){
- if(s.r===2&&!s.reveal)return has?'<h2 id="count">♫</h2>'+'<audio preload="auto" id="clip" src="'+files[q.id].url+'"></audio>'+row(b('▶ Слушать · 15 с',()=>runClip()),b('Стоп',stopClip)):'<p>Запись не подключена. Можно вернуться к выбору темы.</p>'+row(b('К темам',next),b('Следующий раунд',()=>openMenu('skip')));
+ if(s.r===2&&!s.reveal)return has?'<div id="count"></div><audio preload="auto" id="clip" src="'+files[q.id].url+'"></audio><div class="player"><div class="record" id="record"></div><div class="column"><strong id="seconds">15 с</strong>'+row(b('▶ Слушать',()=>runClip()),b('Стоп',stopClip))+'</div></div>':'<p>Запись не подключена. Можно вернуться к выбору темы.</p>'+row(b('К темам',next),b('Следующий раунд',()=>openMenu('skip')));
  if(s.r===4&&has){
  if(s.clipPart&&!s.reveal)return '';
  return '<div id="count"></div><video id="clip" playsinline preload="auto" src="'+files[q.id].url+'"></video>'+row(b(s.reveal?'▶ Продолжить':'▶ Смотреть',()=>runClip(s.reveal)),b('Текстовый вариант',()=>{stopClip();s.failed=true;draw()}))}
@@ -271,11 +283,33 @@ function countdown(){
  clipTimer=setInterval(()=>{if(label!==$('count'))return stopClip();label.textContent=--n||'';if(!n){label.className='';runClip()}},1000)
 }
 function preload(){
- if(menu||!s)return;let ids=todo().filter(id=>files[id]).slice(0,2);
+ if(menu||!s)return;let ids=s.r===2?[]:todo().filter(id=>files[id]).slice(0,2);
  let urls=ids.map(id=>files[id].url);if(s.r<6)urls.push('voice/round'+(s.r+1)+'.mp3');
  if(preloads.map(e=>e.getAttribute('src')).join()===urls.join())return;
  preloads=urls.map((url,i)=>{let el=document.createElement(i<ids.length&&s.r===4?'video':i<ids.length&&s.r===3?'img':'audio');el.preload='auto';el.src=url;return el})
 }
+// One background request at a time. file:// and older TVs can use the MP3 paths directly.
+function warmTracks(){
+ if(location.protocol==='file:'||!window.fetch||!window.URL||!URL.createObjectURL)return;
+ const queue=sets[2].slice();
+ function loadOne(){
+  if(!queue.length)return;
+  let preferred=s&&s.ids[2].find(id=>queue.includes(id)&&!s.used.includes(id));
+  let id=queue.splice(preferred?queue.indexOf(preferred):0,1)[0],f=files[id];
+  const onward=()=>setTimeout(loadOne,s&&s.r===2?30:370);
+  if(!f.bundled||f.url.startsWith('blob:'))return onward();
+  fetch(f.url).then(response=>{
+   if(!response.ok)throw Error('audio');
+   return response.blob()
+  }).then(blob=>{
+   if(files[id]===f&&blob.size>0&&blob.type.indexOf('audio/')===0){
+    f.path=f.url;f.url=URL.createObjectURL(blob)
+   }
+  }).then(onward,onward)
+ }
+ setTimeout(loadOne,600)
+}
+if(typeof window!=='undefined')window.addEventListener('load',warmTracks);
 snow();draw()
 function victory(){
  let list=s.winners.map(i=>s.p[i].n).join(' · '),score=s.p[s.winners[0]].score;
