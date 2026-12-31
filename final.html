@@ -1,0 +1,29 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Финал · Семейный эфир</title><link rel="stylesheet" href="style.css?v=show9">
+<style>
+.demoLinks{position:fixed;bottom:.5vmin;left:0;width:100%;z-index:18;display:flex;align-items:center;justify-content:center;gap:.4em}
+.demoLinks button{font-size:max(14px,1.86vmin);padding:.35em 1em;border-radius:2em;background:#154631;color:#fff1dd;box-shadow:none}
+.demoLinks button.chosen{background:#b5291c}
+@media(orientation:portrait){.demoLinks{background:#194b35;flex-wrap:wrap}.demoLinks button{font-size:13px;padding:.4em}.play{padding-bottom:14vh!important}}
+</style>
+<body><main id="app"></main><div class="demoLinks"></div>
+<script src="data.js"></script><script src="host.js"></script><script src="mouth.js?v=show9"></script><script src="faces.js?v=show9"></script><script src="game.js?v=show9"></script>
+<script>
+function showFinal(part,gesture){
+ stop();menu='';if(gesture)unlocked=true;
+ s={ids:sets,p:names.map((n,i)=>({n,score:[1400,1850,1600,2100,1750,1500][i]})),turn:0,r:6,page:part,used:[],log:[100,0,100,100,0,0,100,100,100,100],res:[],bets:[400,500,600,700,250,500],correct:{0:true,2:true,3:true,5:true},guesses:[],clock:false};
+ snow();
+ if(part==='done')s.r=5;
+ if(part==='settled'||part==='results'||part==='solo'||part==='pair'||part==='wish'){
+ s.p.forEach((p,i)=>p.score+=s.bets[i]*(s.correct[i]?1:-1));s.winners=[3];
+ }
+ if(part==='pair')s.p[2].score=s.p[3].score;
+ if(part==='pair'||part==='solo')finish();else{draw();if(part==='wish')speak('wish');else if(gesture)sound(part==='settled'?5:1)}
+ document.querySelectorAll('.demoLinks button').forEach(el=>el.classList.toggle('chosen',el.dataset.part===part))
+}
+let parts={done:'Раунд',rank:'Рейтинг',settled:'Ставки',solo:'Победа',pair:'Ничья',results:'Итоги',wish:'Поздравление'};
+let bar=document.querySelector('.demoLinks');
+for(let [part,label] of Object.entries(parts)){
+ let btn=document.createElement('button');btn.textContent=label;btn.dataset.part=part;btn.onclick=()=>{history.replaceState(null,'','#'+part);showFinal(part,true)};bar.appendChild(btn)
+}
+showFinal(Object.keys(parts).includes(location.hash.slice(1))?location.hash.slice(1):'solo',false)
+</script></body></html>

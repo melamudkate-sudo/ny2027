@@ -2,7 +2,7 @@
 const names='Лена Вадим Вова Катя Лёша Нина'.split(' '),R=bank.rounds,Q={},$=id=>document.getElementById(id),app=$('app');
 const sets=R.map(r=>(r.questions||[].concat(...r.categories.map(c=>c.questions))).map(q=>{Q[q.id]=q;return q.id}));
 [...bank.bonus.riddleReserves,R[6].tiebreak].forEach(q=>Q[q.id]=q);
-const key='ny2027-six',read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){}},write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){notice('Сохранение недоступно. Не закрывайте игру.')}};
+const key=typeof location!=='undefined'&&location.pathname.endsWith('final.html')?'ny2027-demo':'ny2027-six',read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){}},write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){notice('Сохранение недоступно. Не закрывайте игру.')}};
 let cfg=read(key+'p')||{players:names.slice(0,6),short:false,music:3,voice:9,fx:6,muted:false,win:false},saved=read(key),s=null,menu='',files={},running=false,unlocked=false;
 
 sets[2].forEach(id=>{files[id]={url:'audio/'+id+'.mp3',start:0,bundled:true}});
@@ -251,12 +251,12 @@ function dialog(){
  return '<section><h2>'+title+'</h2>'+h+cancel+'</section>'
 }
 let voiceId='',tickAt=0,clipTimer,preloads=[];
-function sound(i){fx.src='fx'+i+'.mp3';fx.volume=cfg.fx*.065;play(fx)}
+function sound(i){if(!unlocked)return;fx.src='fx'+i+'.mp3';fx.volume=cfg.fx*.065;play(fx)}
 function speak(id,queue=[]){
  speech.pause();voiceId=id;speech.src='voice/'+id+'.mp3?v=six';speech.volume=cfg.voice/10;
  speech.onended=()=>{if(queue.length)speak(queue[0],queue.slice(1));else music()};
 
- speech.onerror=speech.onended;if(cfg.voice)play(speech,music);music()
+ speech.onerror=speech.onended;if(cfg.voice&&unlocked)play(speech,music);music()
 }
 function caption(){
  let phrases=intro.match(/[^.!?]+[.!?]+/g),ratio=Math.min(.999,s.elapsed/43.4),left=ratio*intro.length;
